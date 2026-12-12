@@ -1,5 +1,5 @@
 // Normalized, interruption-safe crossfade. No authoritative writes.
-import {smoothWeight} from './locomotion-template.mjs?v=0.3.82';
+import {advanceBlend} from './blend-envelope.mjs?v=0.3.84';
 export function createPoseMixer(mixer,clips,{loopOnce,loopRepeat}){
  const live=new Map();let phase=0,primary=null,epoch=null,lastTargets=new Map();
  function drop(key,row){row.ac.stop();if(row.clone)mixer.uncacheAction(row.ac.getClip());live.delete(key)}
@@ -12,7 +12,7 @@ export function createPoseMixer(mixer,clips,{loopOnce,loopRepeat}){
    ac.reset();ac.setLoop(t.rule.mode==='loop'?loopRepeat:loopOnce,t.rule.mode==='loop'?Infinity:1);ac.clampWhenFinished=t.rule.mode!=='loop';ac.setEffectiveWeight(0);ac.setEffectiveTimeScale(t.rule.rate);if(Number.isFinite(t.startTime))ac.time=Math.min(ac.getClip().duration,Math.max(0,t.startTime));ac.play();r={ac,clone,weight:0,rule:t.rule,slot:t.slot,sync:t.sync};live.set(key,r)}
    r.rule=t.rule;r.slot=t.slot;r.sync=t.sync}
   const first=[...live.values()].every(r=>r.weight===0);
-  for(const [key,r] of live){const t=wanted.get(key),target=t?.weight||0;r.weight=first?target:smoothWeight(r.weight,target,dt,target>r.weight?r.rule.blendIn:r.rule.blendOut);if(!t&&r.weight===0)drop(key,r)}
+  for(const [key,r] of live){const t=wanted.get(key),target=t?.weight||0;r.weight=advanceBlend(r,target,dt,target>r.weight?r.rule.blendIn:r.rule.blendOut,first);if(!t&&r.weight===0)drop(key,r)}
   let total=0,cycleWeight=0,cycles=0;for(const r of live.values()){total+=r.weight;if(r.sync&&r.weight>0){cycleWeight+=r.weight;cycles+=r.weight*r.rule.rate/Math.max(.001,r.ac.getClip().duration)}}
   if(cycleWeight>0)phase=(phase+dt*cycles/cycleWeight)%1;
   primary=null;let best=-1;for(const [key,r] of live){r.ac.setEffectiveWeight(total>0?r.weight/total:0);if(r.sync){r.ac.setEffectiveTimeScale(0);r.ac.time=phase*r.ac.getClip().duration}else r.ac.setEffectiveTimeScale(r.rule.rate);if(wanted.has(key)&&wanted.get(key).weight>best){best=wanted.get(key).weight;primary=r.ac}}

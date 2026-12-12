@@ -3,3 +3,6 @@ Read ANIMATION_STATE_MACHINE.ctx for historical state/slot contracts, then PROGR
 
 ## 0.3.83 — diagnose snap before changing playback
 See PROGRESS_0.3.83.ctx. Collect exported Troubleshoot JSON after Record & play. animationTransitions.frames contains frame-level before/after overlay deltas and actual/target mixer weights, correctionMs, rootDelta, flags. Look at transitions plus neighboring frames; compare base-jump vs overlay-suspect vs frame-hitch and clock-correction. 25° heuristic only. Capture is local only, not live visual proof. Do not tune blend duration blindly. No playback change in 0.3.83.
+
+## 0.3.84 — source clip diagnosis + finite crossfade
+Read PROGRESS_0.3.84.ctx for user trace summary and verified raw Run GLB keyframe angles. Run spikes repeat even at 100% weight; source curve must be corrected in Blender, no auto rewrite. Base pose mixer now uses finite smoothstep envelope from current weights, overlay unchanged. Troubleshoot checks steep adjacent quaternion keys. Compare before/after trace; verify steady Run separately from transitions; retest analog sweep, air, combo. Browser validation pending.

@@ -1,9 +1,10 @@
+import {rotationKeyframeAudit} from './animation-keyframe-audit.mjs?v=0.3.84';
 import {summarizeTransitions} from './animation-transition-monitor.mjs?v=0.3.83';
 // Read-only diagnostic reports. No auth, chat, player IDs, or raw settings stored.
 export function isLowerBone(name){return /^(left|right)(upleg|leg|foot|toebase)/.test(String(name).replace(/_\d+$/,'').replace(/[^a-z0-9]/gi,'').toLowerCase())}
 export function describeClips(clips,bones){
  const known=new Set(bones);
- return Object.entries(clips||{}).map(([name,action])=>{const c=action.getClip(),tracks=c.tracks.filter(t=>t.name.endsWith('.quaternion')),names=tracks.map(t=>t.name.slice(0,-11)),lower=tracks.filter(t=>isLowerBone(t.name.slice(0,-11))),animated=lower.filter(t=>{const v=t.values;for(let i=4;i<v.length;i+=4){const dot=Math.abs(v[0]*v[i]+v[1]*v[i+1]+v[2]*v[i+2]+v[3]*v[i+3]);if(dot<.99999)return true}return false});return {name,duration:c.duration,tracks:c.tracks.length,rotationTracks:tracks.length,lowerTracks:lower.length,animatedLowerTracks:animated.length,unknownBones:names.filter(n=>!known.has(n))}})
+ return Object.entries(clips||{}).map(([name,action])=>{const c=action.getClip(),tracks=c.tracks.filter(t=>t.name.endsWith('.quaternion')),names=tracks.map(t=>t.name.slice(0,-11)),lower=tracks.filter(t=>isLowerBone(t.name.slice(0,-11))),animated=lower.filter(t=>{const v=t.values;for(let i=4;i<v.length;i+=4){const dot=Math.abs(v[0]*v[i]+v[1]*v[i+1]+v[2]*v[i+2]+v[3]*v[i+3]);if(dot<.99999)return true}return false});return {name,duration:c.duration,tracks:c.tracks.length,rotationTracks:tracks.length,lowerTracks:lower.length,animatedLowerTracks:animated.length,keyframeAudit:rotationKeyframeAudit(c),unknownBones:names.filter(n=>!known.has(n))}})
 }
 export function createTrace(limit=300,interval=100){
  let rows=[],last=-Infinity,epoch=null;
@@ -13,7 +14,7 @@ export function createTrace(limit=300,interval=100){
 export function inspectTrace({samples=[],rig=null,slots=[],config={},network={},assetScan=null}){
  const checks=[],add=(level,area,message)=>checks.push({level,area,message});
  if(!rig||rig.status!=='ready')add('warn','Rig',rig?.error||'Avatar belum dimuat; masuk game untuk verifikasi runtime.');
- else {add('ok','Rig',rig.bones.length+' bones · '+rig.skinnedMeshes+' skinned meshes');for(const w of rig.warnings||[])add('warn','Rig',w);for(const [k,v] of Object.entries(rig.fallbacks||{}))add('warn','Rig','Fallback '+k+': '+v);if(!rig.bones.some(n=>/^Hips(?:_|$)/i.test(n)))add('warn','Rig','Hips reference tidak ditemukan');for(const c of rig.clips||[]){if(c.unknownBones.length)add('warn','Animation',c.name+' unresolved rotation bones: '+c.unknownBones.join(', '));if(/RB_slot_(walk|run|move)$/.test(c.name)&&!c.animatedLowerTracks)add('warn','Animation',c.name+' tidak memiliki perubahan rotasi kaki')}} 
+ else {add('ok','Rig',rig.bones.length+' bones · '+rig.skinnedMeshes+' skinned meshes');for(const w of rig.warnings||[])add('warn','Rig',w);for(const [k,v] of Object.entries(rig.fallbacks||{}))add('warn','Rig','Fallback '+k+': '+v);if(!rig.bones.some(n=>/^Hips(?:_|$)/i.test(n)))add('warn','Rig','Hips reference tidak ditemukan');for(const c of rig.clips||[]){if(c.keyframeAudit?.count){const a=c.keyframeAudit.top[0];add('warn','Clip keyframes',c.name+' · '+c.keyframeAudit.count+' steep rotation intervals; '+a.bone+' '+a.degrees+'° at '+a.from+'–'+a.to+'s ('+a.degreesPerSecond+'°/s). Inspect source pose/export; not a crossfade issue by itself.')}if(c.unknownBones.length)add('warn','Animation',c.name+' unresolved rotation bones: '+c.unknownBones.join(', '));if(/RB_slot_(walk|run|move)$/.test(c.name)&&!c.animatedLowerTracks)add('warn','Animation',c.name+' tidak memiliki perubahan rotasi kaki')}} 
  for(const slot of ['idle','walk','run','jump','fall','land','charge','throw','hit','pickup','interact','death','holding','holding_small','holding_heavy','hit_reaction'])if(!slots.includes(slot))add(['land','hit','pickup','holding','holding_small','holding_heavy','hit_reaction'].includes(slot)?'info':'warn','Assets',slot+' belum memiliki slot GitHub; fallback dapat digunakan');
  if(config.layers?.throw==='full')add('warn','Animation','Throw disetel Full Body; Walk/Run memang digantikan. Pilih Upper Body atau Arms Only.');
  const moving=samples.filter(s=>s.action==='throw'&&s.grounded&&s.inputMagnitude>.05&&s.hp>0);
@@ -28,7 +29,7 @@ export function inspectTrace({samples=[],rig=null,slots=[],config={},network={},
  if(!checks.some(c=>c.level==='warn'))add('ok','Summary','Tidak ditemukan anomali pada pemeriksaan yang tersedia; bukan jaminan semua sistem bebas bug.');
  return checks
 }
-export function makeReport(data){return {schema:'roundbox.troubleshoot/1',build:'0.3.83',createdAt:new Date().toISOString(),...data,checks:inspectTrace(data)}}
+export function makeReport(data){return {schema:'roundbox.troubleshoot/1',build:'0.3.84',createdAt:new Date().toISOString(),...data,checks:inspectTrace(data)}}
 
 export function mountTroubleshoot(section,{snapshot,scan,clearAndPlay,startAnimationTrace,stopAnimationTrace}){
  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};

@@ -1,6 +1,6 @@
 import {createTransitionMonitor,readBonePose} from './animation-transition-monitor.mjs?v=0.3.83';
 import {locomotionState,locomotionSpeed,locomotionTargets} from './locomotion-template.mjs?v=0.3.82';
-import {createPoseMixer} from './pose-mixer.mjs?v=0.3.83';
+import {createPoseMixer} from './pose-mixer.mjs?v=0.3.84';
 import {inWidgetFrustum,opaqueWidgetBlocker} from './actor-visual-policy.mjs?v=0.3.69';
 import {createAreaVisuals} from './area-visuals.mjs?v=0.3.66';
 import {createCameraTouch} from './mobile-controls.mjs?v=0.3.66';
@@ -18,7 +18,7 @@ import {capturedLayout,itemDefinition,itemActor,worldFloorEnabled} from './world
 import {avatarBones,selectAvatarBone,selectItemSocket,attachHeldItem,resetItemMount,actorTransform} from './item-attachment.mjs?v=0.3.19';
 import {settings,meleeReach,nearestMeleeTarget,attackWarpAngle} from './core.mjs?v=0.3.56';
 import {createMotionPredictor} from './motion.mjs?v=0.3.56';
-import {createTrace,describeClips,isLowerBone} from './troubleshoot.mjs?v=0.3.45';
+import {createTrace,describeClips,isLowerBone} from './troubleshoot.mjs?v=0.3.84';
 import {playbackSettings,createPlaybackTracker} from './animation-playback.mjs?v=0.3.45';
 import {layerSettings,animationPlan,createRotationLayer} from './animation-layers.mjs?v=0.3.45';
 import {repositoryInventoryRevision,repositoryVersionedUrl} from './asset-library.mjs?v=0.3.55';
