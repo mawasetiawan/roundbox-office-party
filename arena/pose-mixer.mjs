@@ -1,4 +1,4 @@
-import {inheritRuntimeCurves} from './runtime-animation-curves.mjs?v=0.3.85';
+import {inheritRuntimeCurves} from './runtime-animation-curves.mjs?v=0.3.85a';
 // Normalized, interruption-safe crossfade. No authoritative writes.
 import {advanceBlend} from './blend-envelope.mjs?v=0.3.84';
 export function createPoseMixer(mixer,clips,{loopOnce,loopRepeat}){

@@ -63,4 +63,4 @@ export function installRuntimeCurves(clips,resolve){
   installed.add(track)
  }
 }
-export function inheritRuntimeCurves(source,clone){for(let i=0;i<source.tracks.length;i++)if(installed.has(source.tracks[i])){clone.tracks[i].createInterpolant=source.tracks[i].createInterpolant;installed.add(clone.tracks[i])}return clone}
+export function inheritRuntimeCurves(source,clone){for(let i=0;i<(source.tracks?.length||0);i++)if(installed.has(source.tracks[i])){clone.tracks[i].createInterpolant=source.tracks[i].createInterpolant;installed.add(clone.tracks[i])}return clone}
