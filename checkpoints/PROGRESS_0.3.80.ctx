@@ -1,0 +1,8 @@
+# PROGRESS 0.3.80 — pluggable networking / binary world replication
+Base: efc358e0b1ab8648a232cdc77f2388b6a2029502
+- Extract Firebase SDK/auth/storage into network-firebase.mjs. network-transport.mjs accepts custom factory; existing game orchestration stays in network.mjs.
+- RB1 grouped binary world rows, presence bitmasks, variable integers, exact milliscale numbers, float64 fallback, UTF-8 strings, unknown fields preserved. Base64url for Firebase; raw generic binary API for future transports. No change to simulation precision beyond existing wireSnapshot.
+- World full/delta/finish/map transitions all encode; receivers decode before simulation/view. Protocol 0.3.80 isolates old rooms. Inputs/lobby/profile/rules unchanged. Net Log includes acknowledged world-write payload counters.
+- Synthetic 12 actors, 12 items, 300 updates: {"initial":{"json":7661,"packed":3558},"updates":300,"json":1034115,"binary":753994,"saving":0.2708799311488568,"min":0.2464065708418891,"max":0.4881324172392255}. Compared with existing JSON delta, not raw full JSON. Includes Firebase Base64 + JSON path overhead but not SDK/TLS/retries. Fixture not live traffic.
+- Test: node arena/tests/network-binary-v0380.mjs; fixture executed in JS isolate with strict equality and malformed packet checks. Live Firebase/multi-client browser test pending. Do not claim latency improvement without measurements.
+- Read NETWORK_HANDOFF.ctx before continuing.
