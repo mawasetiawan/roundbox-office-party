@@ -1,4 +1,4 @@
-import {sanitizeCurve} from './animation-curve-policy.mjs?v=0.3.85';
+import {sanitizeCurve} from './animation-curve-policy.mjs?v=0.3.86';
 // Visual playback settings and per-player one-shot continuation. No authoritative simulation writes.
 export const PLAYBACK_SLOTS=['idle','move','walk','run','fly_idle','fly_move','dash_loop','prone_idle','jump','fall','land','hit','throw','pickup','holding','holding_small','holding_heavy','hit_reaction','charge','interact','death'];
 export const PLAYBACK_MODES=['loop','once','hold'];

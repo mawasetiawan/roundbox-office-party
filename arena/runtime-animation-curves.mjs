@@ -1,7 +1,7 @@
 // Runtime spherical curve evaluation. Original track values are never written.
 // Spherical cubic Bezier with time-aware log/exp tangents; adaptive local low-pass
 // filter for suspicious angular intervals. Reference: Shoemake quaternion curves.
-import {curveBoneAllowed} from './animation-curve-policy.mjs?v=0.3.85';
+import {curveBoneAllowed} from './animation-curve-policy.mjs?v=0.3.86';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),smooth=u=>{u=clamp(u,0,1);return u*u*(3-2*u)};
 const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
 const unit=a=>{const n=Math.hypot(...a);return n>1e-10?a.map(x=>x/n):[0,0,0,1]};
@@ -31,6 +31,16 @@ export function createQuaternionCurve(times,values,duration){
  let thresholdSeen=-1,spikes=[];
  function evaluate(t,p){
   const original=linear(t);if(!valid||p.curveMode==='off'||p.curveStrength<=0)return original;
+  // Full curve approximation, not threshold-gated. Symmetric Gaussian window
+  // evaluates neighboring source poses in both time directions; no frame history/bake.
+  if(p.curveMode==='approximate'){
+   const radius=Math.min(p.curveRadius,duration*.75),seam=p.loop?Math.min(p.curveSeam,duration*.24):0;
+   const center=seam>0?slerp(linear(0),linear(duration),.5):null;
+   const sample=t=>{if(p.loop&&duration>0)t=((t%duration)+duration)%duration;let q=linear(t);if(seam>0){const d=Math.min(t,duration-t);if(d<seam)q=slerp(q,center,1-smooth(d/seam))}return q};
+   const sum=[0,0,0,0];let prev=null;
+   for(let i=-12;i<=12;i++){const u=i/12,w=APPROX_WEIGHTS[i+12],raw=sample(t+u*radius),q=prev&&dot(prev,raw)<0?neg(raw):raw;prev=q;for(let k=0;k<4;k++)sum[k]+=w*q[k]}
+   return slerp(original,unit(sum),p.curveStrength)
+  }
   let result=spline(t,p.curveTension);
   if(p.curveMode==='adaptive'){
    if(thresholdSeen!==p.curveThreshold){thresholdSeen=p.curveThreshold;spikes=spans.filter(s=>s.deg>=p.curveThreshold&&s.deg/s.dt>=600)}
@@ -51,16 +61,26 @@ export function createQuaternionCurve(times,values,duration){
  }
  return {valid,linear,evaluate,spans}
 }
-const installed=new WeakSet();
+const APPROX_WEIGHTS=Array.from({length:25},(_,i)=>Math.exp(-4.5*((i-12)/12)**2));
+const installed=new WeakSet(),curveInfo=new WeakMap();
 // Wrap native interpolants in place: Three still owns action clocks, resultBuffer,
 // blending, one-shots and layers. Cloned event clips explicitly inherit the factory.
 export function installRuntimeCurves(clips,resolve){
  for(const clip of clips)for(const track of clip.tracks||[]){
   if(installed.has(track)||!track.name.endsWith('.quaternion')||track.getValueSize()!==4||track.createInterpolant!==track.InterpolantFactoryMethodLinear)continue;
   const factory=track.createInterpolant,curve=createQuaternionCurve(track.times,track.values,clip.duration);
-  if(!curve.valid)continue;const bone=track.name.slice(0,-11);
-  track.createInterpolant=function(result){const ip=factory.call(this,result),native=ip.evaluate.bind(ip);ip.evaluate=function(t){const p=resolve(clip.name);if(!p||p.curveMode==='off'||p.curveStrength<=0||!curveBoneAllowed(bone,p.curveMask))return native(t);const q=curve.evaluate(t,p);this.resultBuffer.set(q,0);return this.resultBuffer};return ip};
+  if(!curve.valid)continue;const bone=track.name.slice(0,-11),info={curve,bone,evaluations:0,filtered:0,lastMode:null,resolve:()=>resolve(clip.name)};curveInfo.set(track,info);
+  track.createInterpolant=function(result){const ip=factory.call(this,result),native=ip.evaluate.bind(ip);ip.evaluate=function(t){const p=resolve(clip.name);info.evaluations++;info.lastMode=p?.curveMode||'off';if(!p||p.curveMode==='off'||p.curveStrength<=0||!curveBoneAllowed(bone,p.curveMask))return native(t);const q=curve.evaluate(t,p);info.filtered++;this.resultBuffer.set(q,0);return this.resultBuffer};return ip};
   installed.add(track)
  }
 }
-export function inheritRuntimeCurves(source,clone){for(let i=0;i<(source.tracks?.length||0);i++)if(installed.has(source.tracks[i])){clone.tracks[i].createInterpolant=source.tracks[i].createInterpolant;installed.add(clone.tracks[i])}return clone}
+export function inheritRuntimeCurves(source,clone){for(let i=0;i<(source.tracks?.length||0);i++)if(installed.has(source.tracks[i])){clone.tracks[i].createInterpolant=source.tracks[i].createInterpolant;installed.add(clone.tracks[i]);curveInfo.set(clone.tracks[i],curveInfo.get(source.tracks[i]))}return clone}
+
+// On-demand diagnostics use the same curve evaluator as playback, never dummy charts.
+export function runtimeCurveReport(clips){
+ return Object.entries(clips||{}).map(([name,action])=>{const clip=action.getClip(),infos=clip.tracks.map(t=>curveInfo.get(t)).filter(Boolean),p=infos[0]?.resolve();if(!p)return {name,supportedTracks:0,rotationTracks:clip.tracks.filter(t=>t.name.endsWith('.quaternion')).length};
+ const eligible=infos.filter(i=>curveBoneAllowed(i.bone,p.curveMask)),peak=i=>Math.max(0,...i.curve.spans.map(s=>s.deg)),chosen=eligible.reduce((a,b)=>!a||peak(b)>peak(a)?b:a,null);
+ const row={name,policy:p,supportedTracks:infos.length,rotationTracks:clip.tracks.filter(t=>t.name.endsWith('.quaternion')).length,evaluations:infos.reduce((s,i)=>s+i.evaluations,0),filtered:infos.reduce((s,i)=>s+i.filtered,0),lastMode:infos.find(i=>i.evaluations)?.lastMode??null};
+ if(chosen&&clip.duration>0){const ref=chosen.curve.linear(0),samples=[];for(let i=0;i<=120;i++){const t=clip.duration*i/120;samples.push({t,original:angleDeg(ref,chosen.curve.linear(t)),smoothed:angleDeg(ref,chosen.curve.evaluate(t,p))})}row.preview={bone:chosen.bone,measure:'Angular distance from first source pose (degrees)',samples}}
+ return row})
+}

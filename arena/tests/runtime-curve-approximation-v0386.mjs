@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {createQuaternionCurve,angleDeg,installRuntimeCurves,runtimeCurveReport} from '../runtime-animation-curves.mjs';
+import {curveRule,sanitizeCurve} from '../animation-curve-policy.mjs';
+const q=d=>[0,Math.sin(d*Math.PI/360),0,Math.cos(d*Math.PI/360)],ts=[0,.04,.08,.12,.16,.2,.24,.28,.32],vs=ts.flatMap((_,i)=>q(i<4?i*5:150+(i-4)*5)),c=createQuaternionCurve(ts,vs,.32),p=curveRule({},'run',false),off={...p,curveMode:'off'};
+const peak=policy=>{let prev=c.evaluate(0,policy),max=0;for(let i=1;i<=19;i++){const next=c.evaluate(i/60,policy);assert.ok(Math.abs(Math.hypot(...next)-1)<1e-8);max=Math.max(max,angleDeg(prev,next));prev=next}return max};
+assert.ok(peak(p)<peak(off)*.5);assert.ok(angleDeg(c.evaluate(.16,p),c.linear(.16))>20);
+const loop={...p,loop:true};assert.ok(angleDeg(c.evaluate(0,loop),c.evaluate(.32,loop))<1e-5);assert.equal(sanitizeCurve({curveMode:'approximate',curveRadius:2}).curveRadius,.5);
+let active=p;const factory=function(result){return {resultBuffer:result||new Float32Array(4),evaluate(t){this.resultBuffer.set(c.linear(t));return this.resultBuffer}}};
+const track={name:'thigh_l.quaternion',times:ts,values:vs.slice(),getValueSize:()=>4,createInterpolant:factory,InterpolantFactoryMethodLinear:factory};
+const clip={name:'RB_slot_run',duration:.32,tracks:[track]};installRuntimeCurves([clip],()=>active);const ip=track.createInterpolant();ip.evaluate(.16);let row=runtimeCurveReport({RB_slot_run:{getClip:()=>clip}})[0];assert.equal(row.filtered,1);assert.equal(row.lastMode,'approximate');assert.equal(row.preview.samples.length,121);active=off;ip.evaluate(.16);row=runtimeCurveReport({RB_slot_run:{getClip:()=>clip}})[0];assert.equal(row.filtered,1);assert.equal(row.evaluations,2);assert.equal(row.lastMode,'off');assert.equal(JSON.stringify(track.values),JSON.stringify(vs));
+console.log('Full curve approximation and evaluator telemetry tests passed: '+peak(off).toFixed(2)+' -> '+peak(p).toFixed(2));
