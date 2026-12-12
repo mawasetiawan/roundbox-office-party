@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {rotationDelta,createTransitionMonitor,summarizeTransitions} from '../animation-transition-monitor.mjs';
+const pose=deg=>[{name:'foot',q:[0,Math.sin(deg*Math.PI/360),0,Math.cos(deg*Math.PI/360)],p:[0,0,0]}];
+assert.ok(Math.abs(rotationDelta(pose(0)[0].q,pose(90)[0].q)-90)<1e-6);
+assert.equal(rotationDelta([0,0,0,1],[0,0,0,-1]),0);
+const m=createTransitionMonitor(4),data={t:0,rigKey:1,epoch:1,teleportKey:1,frameMs:16,state:'idle',clip:'idle',actions:[{weight:1}],targets:[{key:'idle'}],root:[0,0,0]};assert.equal(m.record(data,pose(0),pose(0)),null);m.start();
+m.record(data,pose(0),pose(0));const a=m.record({...data,t:16,state:'walk',clip:'walk',targets:[{key:'walk'}]},pose(5),pose(60));assert.ok(a.transition);assert.ok(a.flags.includes('pose-jump'));assert.ok(a.flags.includes('overlay-suspect'));assert.equal(a.bone,'foot');
+const b=m.record({...data,t:32,state:'hit',clip:'hit',actions:[{weight:.5}],correctionMs:140},pose(90),pose(90));assert.ok(b.flags.includes('base-jump'));assert.ok(b.flags.includes('weight-gap'));assert.ok(b.flags.includes('clock-correction'));
+const c=m.record({...data,t:48,teleportKey:2},pose(0),pose(0));assert.equal(c.finalDeg,0);assert.ok(c.flags.includes('baseline'));
+m.record({...data,t:100,teleportKey:2,frameMs:52},pose(90),pose(90));assert.equal(m.report().dropped,1);assert.equal(summarizeTransitions(m.report()).hitches,1);m.stop();assert.equal(m.record(data,pose(0),pose(0)),null);console.log('Animation transition monitoring checks passed');

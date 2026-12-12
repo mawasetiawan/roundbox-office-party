@@ -1,3 +1,4 @@
+import {summarizeTransitions} from './animation-transition-monitor.mjs?v=0.3.83';
 // Read-only diagnostic reports. No auth, chat, player IDs, or raw settings stored.
 export function isLowerBone(name){return /^(left|right)(upleg|leg|foot|toebase)/.test(String(name).replace(/_\d+$/,'').replace(/[^a-z0-9]/gi,'').toLowerCase())}
 export function describeClips(clips,bones){
@@ -27,22 +28,33 @@ export function inspectTrace({samples=[],rig=null,slots=[],config={},network={},
  if(!checks.some(c=>c.level==='warn'))add('ok','Summary','Tidak ditemukan anomali pada pemeriksaan yang tersedia; bukan jaminan semua sistem bebas bug.');
  return checks
 }
-export function makeReport(data){return {schema:'roundbox.troubleshoot/1',build:'0.3.19',createdAt:new Date().toISOString(),...data,checks:inspectTrace(data)}}
+export function makeReport(data){return {schema:'roundbox.troubleshoot/1',build:'0.3.83',createdAt:new Date().toISOString(),...data,checks:inspectTrace(data)}}
 
-export function mountTroubleshoot(section,{snapshot,scan,clearAndPlay}){
+export function mountTroubleshoot(section,{snapshot,scan,clearAndPlay,startAnimationTrace,stopAnimationTrace}){
  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
  const button=(label,fn)=>{const e=el('button','rb3-button',label);e.type='button';e.onclick=fn;return e};
- let report=null,assetScan=null;
+ let report=null,assetScan=null;const anim=el('section','rb3-catalog-list');
  section.append(el('h4',null,'Troubleshoot'),el('p','rb3-status','Read-only · 30 detik terakhir gameplay (10 Hz). Ulangi masalah, buka Console, lalu Refresh report. Scan GitHub memeriksa bind matrix dan animation clip. Tidak ada perubahan aset atau rules.'));
  const controls=el('div','rb3-dev-field'),status=el('p','rb3-status'),overview=el('div','rb3-catalog-list'),results=el('div','rb3-catalog-list');
  function refresh(){report=makeReport({...snapshot(),assetScan});overview.replaceChildren();const s=report.samples?.at(-1),m=s?.overlay;const lines=s?[
  ['Action / base',s.action+' → '+s.baseState],['Base clip',s.baseClip||'—'],['Overlay',m?m.event+' · '+m.mask:'None'],['Overlay mixer',(s.overlayMixer||[]).map(a=>a.event+' · '+a.trackCount+' tracks · '+a.weight.toFixed(2)+'w · '+a.time.toFixed(2)+'s').join(' / ')||'None'],['Playback',s.baseMode+' · '+(s.baseRate??'—')+'× · t '+Number(s.baseTime||0).toFixed(2)+' s'],['Speed actual / expected',(s.speedMps==null?'—':s.speedMps.toFixed(2))+' / '+Number(s.expectedSpeedMps||0).toFixed(2)+' m/s'],['Ground / velocity',(s.grounded?'Grounded':'Air')+' · '+Number(s.verticalVelocity||0).toFixed(2)+' m/s'],['Leg change',s.legDeltaDeg==null?'—':s.legDeltaDeg.toFixed(2)+'° / sample'],['FPS / snapshot',String(s.fps??'—')+' FPS · '+s.snapshotAgeMs+' ms'],['Prediction error',Number(s.predictionError||0).toFixed(3)+' m']
  ]:[['Runtime','Masuk game untuk merekam sample']];for(const [k,v] of lines){const row=el('div','rb3-dev-field-head');row.append(el('span',null,k),el('small',null,v));overview.append(row)}
  results.replaceChildren(el('h4',null,'Checks · '+report.checks.length));for(const c of report.checks){const row=el('p','rb3-status',(c.level==='ok'?'✓ ':c.level==='warn'?'⚠ ':'· ')+c.area+' — '+c.message);if(c.level==='warn')row.style.color='#e5b773';results.append(row)}
- status.textContent=report.samples.length+' samples · '+report.checks.filter(x=>x.level==='warn').length+' warnings';return report
+ renderAnimation(report.animationTransitions);status.textContent=report.samples.length+' samples · '+report.checks.filter(x=>x.level==='warn').length+' warnings';return report
+ }
+ function renderAnimation(data){
+  const summary=summarizeTransitions(data),rows=data?.frames||[],last=rows.at(-1);anim.replaceChildren(el('h4',null,'Animation Transition Monitor'));
+  const controls=el('div','rb3-dev-field');controls.style.cssText='display:flex;flex-wrap:wrap;gap:5px';controls.append(button('Record & play',()=>startAnimationTrace?.()),button('Stop & refresh',()=>{stopAnimationTrace?.();refresh()}),button('Refresh animation',refresh));anim.append(controls,el('p','rb3-status','Local player · per render frame · up to 1,800 frames. Record & play, reproduce snap, reopen Troubleshoot and Stop & refresh. Download JSON includes full frame trace.'));
+  if(!last){anim.append(el('p','rb3-status','No animation frames recorded.'));return}
+  const stats=el('div','rb3-catalog-list');for(const [k,v] of [['Capture',data.enabled?'Recording':'Stopped'],['Frames / transitions',summary.frames+' / '+summary.transitions],['Pose / base jumps',summary.snaps+' / '+summary.baseJumps],['Overlay suspects / clock corrections',summary.overlaySuspects+' / '+summary.clockCorrections],['Frame hitches / max bone change',summary.hitches+' / '+summary.maxDeg.toFixed(1)+'°'],['Latest state',last.state+' · '+last.clip],['Weight sum / speed',last.weightSum+' / '+last.speed],['Dropped old frames',data.dropped||0]]){const row=el('div','rb3-dev-field-head');row.append(el('span',null,k),el('small',null,String(v)));stats.append(row)}anim.append(stats);
+  for(const a of last.actions){const row=el('div','rb3-dev-field');row.append(el('span',null,a.slot+' · '+a.clip+' · '+a.weight.toFixed(3)+' → '+a.targetWeight.toFixed(3)+' · '+a.time.toFixed(2)+'s'));const bar=el('div');bar.style.cssText='height:5px;background:#ffffff16;border-radius:4px;overflow:hidden';const fill=el('div');fill.style.cssText='height:100%;background:#eab308;width:'+Math.min(100,100*a.weight)+'%';bar.append(fill);row.append(bar);anim.append(row)}
+  const recent=rows.filter(r=>r.ms>=last.ms-10000),begin=recent[0].ms,span=Math.max(1,last.ms-begin),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 320 108');svg.style.cssText='width:100%;height:auto;background:#0d1421;border-radius:6px';const elem=(tag,attrs)=>{const e=document.createElementNS(svg.namespaceURI,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);svg.append(e);return e};const x=r=>8+(r.ms-begin)/span*304,y=d=>88-Math.min(180,d)/180*78;
+  elem('line',{x1:8,x2:312,y1:y(25),y2:y(25),stroke:'#f87171','stroke-dasharray':'3 3'});for(const r of recent.filter(r=>r.transition))elem('line',{x1:x(r),x2:x(r),y1:8,y2:88,stroke:'#eab308',opacity:'.4'});for(const [key,color] of [['baseDeg','#60a5fa'],['finalDeg','#34d399']])elem('polyline',{points:recent.map(r=>x(r)+','+y(r[key])).join(' '),fill:'none',stroke:color,'stroke-width':'1.5'});anim.append(svg,el('p','rb3-status','Last 10 s · blue base pose · green final pose · yellow transition · red 25° heuristic'));
+  const events=summary.events.slice(-20).reverse();anim.append(el('h4',null,'Recent transitions / anomalies'));for(const r of events){const row=el('div','rb3-dev-field');const title=el('strong',null,(r.ms/1000).toFixed(2)+'s · '+(r.transition?(r.from+' → '):'')+r.state+' · '+r.finalDeg.toFixed(1)+'°');row.append(title,el('small',null,(r.bone||'—')+' · base '+r.baseDeg.toFixed(1)+'° · '+r.flags.join(', ')));if(r.flags.includes('pose-jump'))title.style.color='#fca5a5';anim.append(row)}
+  anim.append(el('p','rb3-status','25° per frame is a suspect threshold, not proof of a bug. Fast authored motion can trigger it. Epoch/rig/teleport gaps are baselines.'));
  }
  const scanBtn=button('Scan GitHub assets',async()=>{scanBtn.disabled=true;status.textContent='Checking published GLB assets…';try{assetScan=await scan();refresh()}catch(e){status.textContent='Scan gagal: '+e.message}finally{scanBtn.disabled=false}});
  const copy=button('Copy JSON',async()=>{try{const data=JSON.stringify(report||refresh(),null,2);await navigator.clipboard.writeText(data);status.textContent='Report copied'}catch(e){status.textContent='Copy gagal; gunakan Download JSON.'}});
  const download=button('Download JSON',()=>{const data=JSON.stringify(report||refresh(),null,2),url=URL.createObjectURL(new Blob([data],{type:'application/json'})),a=el('a');a.href=url;a.download='roundbox-troubleshoot-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
- controls.append(button('Refresh report',refresh),button('Clear trace & play',clearAndPlay),scanBtn,copy,download);section.append(controls,status,overview,results);refresh();return {refresh}
+ controls.append(button('Refresh report',refresh),button('Clear trace & play',clearAndPlay),scanBtn,copy,download);section.append(controls,status,anim,overview,results);refresh();return {refresh}
 }
