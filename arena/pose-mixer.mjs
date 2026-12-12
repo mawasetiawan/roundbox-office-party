@@ -1,3 +1,4 @@
+import {inheritRuntimeCurves} from './runtime-animation-curves.mjs?v=0.3.85';
 // Normalized, interruption-safe crossfade. No authoritative writes.
 import {advanceBlend} from './blend-envelope.mjs?v=0.3.84';
 export function createPoseMixer(mixer,clips,{loopOnce,loopRepeat}){
@@ -8,7 +9,7 @@ export function createPoseMixer(mixer,clips,{loopOnce,loopRepeat}){
   if(epoch!==worldEpoch){reset();epoch=worldEpoch}dt=Math.max(0,dt);
   const wanted=new Map(targets.filter(t=>clips[t.name]&&t.weight>0).map(t=>[t.key,t]));
   lastTargets=wanted;
-  for(const [key,t] of wanted){let r=live.get(key);if(!r){const base=clips[t.name],clone=!t.key.startsWith('gait:'),ac=clone?mixer.clipAction(base.getClip().clone()):base;
+  for(const [key,t] of wanted){let r=live.get(key);if(!r){const base=clips[t.name],clone=!t.key.startsWith('gait:'),ac=clone?mixer.clipAction(inheritRuntimeCurves(base.getClip(),base.getClip().clone())):base;
    ac.reset();ac.setLoop(t.rule.mode==='loop'?loopRepeat:loopOnce,t.rule.mode==='loop'?Infinity:1);ac.clampWhenFinished=t.rule.mode!=='loop';ac.setEffectiveWeight(0);ac.setEffectiveTimeScale(t.rule.rate);if(Number.isFinite(t.startTime))ac.time=Math.min(ac.getClip().duration,Math.max(0,t.startTime));ac.play();r={ac,clone,weight:0,rule:t.rule,slot:t.slot,sync:t.sync};live.set(key,r)}
    r.rule=t.rule;r.slot=t.slot;r.sync=t.sync}
   const first=[...live.values()].every(r=>r.weight===0);

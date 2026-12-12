@@ -6,3 +6,6 @@ See PROGRESS_0.3.83.ctx. Collect exported Troubleshoot JSON after Record & play.
 
 ## 0.3.84 — source clip diagnosis + finite crossfade
 Read PROGRESS_0.3.84.ctx for user trace summary and verified raw Run GLB keyframe angles. Run spikes repeat even at 100% weight; source curve must be corrected in Blender, no auto rewrite. Base pose mixer now uses finite smoothstep envelope from current weights, overlay unchanged. Troubleshoot checks steep adjacent quaternion keys. Compare before/after trace; verify steady Run separately from transitions; retest analog sweep, air, combo. Browser validation pending.
+
+## 0.3.85 — runtime quaternion curve interpolation
+Read PROGRESS_0.3.85.ctx. `runtime-animation-curves.mjs` wraps native LINEAR quaternion tracks in gameplay and avatar preview; `animation-curve-policy.mjs` validates per-slot curve settings stored in animationPlayback. Original values remain intact; runtime evaluator uses spherical cubic + optional adaptive local kernel and loop seam. Run defaults Adaptive; Off bypasses native evaluate exactly. `pose-mixer` explicitly transfers factory to one-shot clones. Real browser test still required. Do not infer source correction or change GLB. Next verify peak frame angle and visual poses, optimize allocations if needed; optional position curves and inertialization separate.
